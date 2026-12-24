@@ -18,10 +18,21 @@ export async function connectToMongoDB() {
     console.dir(err);
   }
 }
-const connectedClient=await connectToMongoDB()
+const connectedClient = await connectToMongoDB()
+const database = connectedClient.db("greenBasketDb")
+const usersCollection = database.collection("user")
+const productCollection=database.collection("products")
 app.get('/', (req, res) => {
   res.send('Hello World!');
 });
+
+// add product
+
+app.post("/add-product", async (req, res) => { 
+  const data = req.body;
+  const result = await productCollection.insertOne(data);
+  res.send(result)
+})
 
 app.listen(port, () => {
   console.log(`Example app listening on port ${port}`);
