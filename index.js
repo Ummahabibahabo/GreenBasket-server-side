@@ -1,4 +1,5 @@
 
+
 import express from 'express';
 import cors from "cors";
 import "dotenv/config";
@@ -50,6 +51,5 @@ app.get("/products", async (req, res) => {
   res.send(result);
 });
 
-app.listen(port, () => {
-  console.log(`Example app listening on port ${port}`);
-});
+// Export Express app for Vercel
+export default app;
