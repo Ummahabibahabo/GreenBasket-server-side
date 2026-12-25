@@ -34,6 +34,11 @@ app.post("/add-product", async (req, res) => {
   res.send(result)
 })
 
+// get-product
+app.get("/products", async (req, res) => { 
+  const result = await productCollection.find().toArray();
+  res.send(result)
+})
 app.listen(port, () => {
   console.log(`Example app listening on port ${port}`);
 });
