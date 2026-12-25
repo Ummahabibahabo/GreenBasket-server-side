@@ -7,7 +7,7 @@ const port = process.env.PORT || 5000;
 // middleWare
 app.use(express.json())
 app.use(cors())
-
+console.log("Mongo URL exists:", !!process.env.MONGO_DB_URL);
 const client = new MongoClient(process.env.MONGO_DB_URL);
 export async function connectToMongoDB() {
   try {
