@@ -1,44 +1,55 @@
+
 import express from 'express';
 import cors from "cors";
-import "dotenv/config"
+import "dotenv/config";
 import { MongoClient } from 'mongodb';
+
 const app = express();
 const port = process.env.PORT || 5000;
-// middleWare
-app.use(express.json())
-app.use(cors())
+
+// middleware
+app.use(express.json());
+app.use(cors());
+
 console.log("Mongo URL exists:", !!process.env.MONGO_DB_URL);
-const client = new MongoClient(process.env.MONGO_DB_URL);
-export async function connectToMongoDB() {
-  try {
-    await client.connect();
-    console.log("You successfully connected to MongoDB!");
-    return client;
-  } catch (err) {
-    console.dir(err);
-  }
+
+const mongoUrl = process.env.MONGO_DB_URL;
+
+if (!mongoUrl) {
+  throw new Error("MONGO_DB_URL is missing!");
 }
-const connectedClient = await connectToMongoDB()
-const database = connectedClient.db("greenBasketDb")
-const usersCollection = database.collection("user")
-const productCollection=database.collection("products")
+
+const client = new MongoClient(mongoUrl);
+
+export async function connectToMongoDB() {
+  await client.connect();
+  console.log("You successfully connected to MongoDB!");
+  return client;
+}
+
+const connectedClient = await connectToMongoDB();
+
+const database = connectedClient.db("greenBasketDb");
+const usersCollection = database.collection("user");
+const productCollection = database.collection("products");
+
 app.get('/', (req, res) => {
   res.send('Hello World!');
 });
 
 // add product
-
-app.post("/add-product", async (req, res) => { 
+app.post("/add-product", async (req, res) => {
   const data = req.body;
   const result = await productCollection.insertOne(data);
-  res.send(result)
-})
+  res.send(result);
+});
 
-// get-product
-app.get("/products", async (req, res) => { 
+// get product
+app.get("/products", async (req, res) => {
   const result = await productCollection.find().toArray();
-  res.send(result)
-})
+  res.send(result);
+});
+
 app.listen(port, () => {
   console.log(`Example app listening on port ${port}`);
 });
