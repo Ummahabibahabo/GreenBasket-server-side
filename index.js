@@ -59,13 +59,21 @@ app.get("/product/:email", async (req, res) => {
 
 })
 // update data for manager's my store
-app.patch("/update-product/:id", async (req, res) => { 
+app.patch("/update-product/:id", async (req, res) => {
   const { id } = req.params;
   const data = req.body;
+
+  delete data._id;
+
   const query = { _id: new ObjectId(id) };
-  const result = await productCollection.updateOne(query, { $set: data });
-  res.send(result)
-})
+
+  const result = await productCollection.updateOne(
+    query,
+    { $set: data }
+  );
+
+  res.send(result);
+});
 // Local server
 app.listen(port, () => {
   console.log(`Example app listening on port ${port}`);
