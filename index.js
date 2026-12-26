@@ -58,6 +58,13 @@ app.get("/product/:email", async (req, res) => {
   res.send(result)
 
 })
+// product -details
+app.get("/details-product/:id", async (req, res) => { 
+  const { id } = req.params;
+  const query = { _id: new ObjectId(id) };
+  const result = await productCollection.findOne(query);
+  res.send(result)
+})
 // update data for manager's my store
 app.patch("/update-product/:id", async (req, res) => {
   const { id } = req.params;
