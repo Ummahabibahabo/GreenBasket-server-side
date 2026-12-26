@@ -74,6 +74,14 @@ app.patch("/update-product/:id", async (req, res) => {
 
   res.send(result);
 });
+// delete data for manager's my store
+app.delete("/delete-product/:id",async(req,res)=>{
+  const { id } = req.params;
+ 
+  const query = { _id: new ObjectId(id) };
+  const result = await productCollection.deleteOne(query);
+  res.send(result)
+})
 // Local server
 app.listen(port, () => {
   console.log(`Example app listening on port ${port}`);
