@@ -1,5 +1,4 @@
 
-
 import express from 'express';
 import cors from "cors";
 import "dotenv/config";
@@ -34,10 +33,11 @@ const database = connectedClient.db("greenBasketDb");
 const usersCollection = database.collection("user");
 const productCollection = database.collection("products");
 
+// home route
 app.get('/', (req, res) => {
   res.send('Hello World!');
 });
-
+// manager
 // add product
 app.post("/add-product", async (req, res) => {
   const data = req.body;
@@ -49,6 +49,19 @@ app.post("/add-product", async (req, res) => {
 app.get("/products", async (req, res) => {
   const result = await productCollection.find().toArray();
   res.send(result);
+});
+// email by manager
+
+app.get("/product/:email", async (req, res) => { 
+  const { email } = req.params;
+  const result = await productCollection.find({ managerEmail: email }).toArray();
+  res.send(result)
+
+})
+
+// Local server
+app.listen(port, () => {
+  console.log(`Example app listening on port ${port}`);
 });
 
 // Export Express app for Vercel
