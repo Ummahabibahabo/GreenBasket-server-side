@@ -2,7 +2,7 @@
 import express from 'express';
 import cors from "cors";
 import "dotenv/config";
-import { MongoClient } from 'mongodb';
+import { MongoClient, ObjectId } from 'mongodb';
 
 const app = express();
 const port = process.env.PORT || 5000;
@@ -58,7 +58,14 @@ app.get("/product/:email", async (req, res) => {
   res.send(result)
 
 })
-
+// update data for manager's my store
+app.patch("/update-product/:id", async (req, res) => { 
+  const { id } = req.params;
+  const data = req.body;
+  const query = { _id: new ObjectId(id) };
+  const result = await productCollection.updateOne(query, { $set: data });
+  res.send(result)
+})
 // Local server
 app.listen(port, () => {
   console.log(`Example app listening on port ${port}`);
