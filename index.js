@@ -152,12 +152,44 @@ app.post("/add-cart", async (req, res) => {
   res.send(result);
 });
 
-// get-cart
+// get-cart-count
 app.get("/cart-count/:email", async (req, res) => { 
   const { email } = req.params;
   const result = await cartCollection.find({ userEmail: email }).toArray();
   const totalQuantity = result.reduce((total, cart) => total + cart.quantity, 0);
   res.send({totalQuantity})
+})
+// Update Cart Quantity
+app.patch("/update-cart/:id", async (req, res) => {
+  const { id } = req.params;
+  const { quantity } = req.body;
+
+  const cart = await cartCollection.findOne({
+    _id: new ObjectId(id),
+  });
+
+  if (!cart) {
+    return res.status(404).send({
+      message: "Cart product not found",
+    });
+  }
+
+  const result = await cartCollection.updateOne(
+    { _id: new ObjectId(id) },
+    {
+      $set: {
+        quantity: quantity,
+        totalPrice: cart.price * quantity,
+      },
+    }
+  );
+
+  res.send(result);
+});
+// get-my cart
+app.get("/my-cart", async (req, res) => { 
+  const result = await cartCollection.find().toArray();
+  res.send(result)
 })
 // Local server
 app.listen(port, () => {
