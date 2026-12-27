@@ -32,7 +32,7 @@ const connectedClient = await connectToMongoDB();
 const database = connectedClient.db("greenBasketDb");
 const usersCollection = database.collection("user");
 const productCollection = database.collection("products");
-
+const cartCollection=database.collection("carts")
 // home route
 app.get('/', (req, res) => {
   res.send('Hello World!');
@@ -88,6 +88,76 @@ app.delete("/delete-product/:id",async(req,res)=>{
   const query = { _id: new ObjectId(id) };
   const result = await productCollection.deleteOne(query);
   res.send(result)
+})
+// customer
+// cart post
+
+ // customer
+// cart post
+app.post("/add-cart", async (req, res) => {
+  const { productId, quantity, userEmail } = req.body;
+
+  // find product
+  const query = { _id: new ObjectId(productId) };
+  const product = await productCollection.findOne(query);
+
+  // product not found
+  if (!product) {
+    return res.send({ message: "Product not found" });
+  }
+
+  // find existing cart
+  const existingCart = await cartCollection.findOne({
+    productId: productId,
+    userEmail: userEmail,
+  });
+
+  const price = Number(
+    product.discountedPrice || product.regularPrice
+  );
+
+  // if product already exists
+  if (existingCart) {
+    const newQuantity = existingCart.quantity + quantity;
+
+    const result = await cartCollection.updateOne(
+      { _id: existingCart._id },
+      {
+        $set: {
+          quantity: newQuantity,
+          totalPrice: price * newQuantity,
+        },
+      }
+    );
+
+    return res.send(result);
+  }
+
+  // if product does not exist
+  const cartData = {
+    userEmail,
+    productId,
+    productName: product.productName,
+    image: product.image,
+    category: product.category,
+    storeName: product.storeName,
+    price,
+    quantity,
+    totalPrice: price * quantity,
+    createdAt: new Date(),
+  };
+
+  const result = await cartCollection.insertOne(cartData);
+
+  res.send(result);
+});
+
+// get-cart
+app.get("/cart-count/:email", async (req, res) => { 
+  const { email } = req.params;
+  const result = await cartCollection.find({ userEmail: email }).toArray();
+  const totalQuantity = result.reduce((total, cart) => total + cart.quantity, 0);
+  res.send({totalQuantity})
 })
 // Local server
 app.listen(port, () => {
