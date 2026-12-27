@@ -186,6 +186,19 @@ app.patch("/update-cart/:id", async (req, res) => {
 
   res.send(result);
 });
+// Delete cart
+app.delete("/delete-cart/:id", async (req, res) => {
+  const { id } = req.params;
+
+  
+  const query = { _id: new ObjectId(id) };
+
+  const result = await cartCollection.deleteOne(query);
+
+  console.log("MongoDB delete result:", result);
+
+  res.send(result);
+});
 // get-my cart
 app.get("/my-cart", async (req, res) => { 
   const result = await cartCollection.find().toArray();
