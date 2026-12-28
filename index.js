@@ -40,11 +40,46 @@ app.get('/', (req, res) => {
   res.send('Hello World!');
 });
 // manager
-// add product
+
+// Add Product
+// Add Product
 app.post("/add-product", async (req, res) => {
-  const data = req.body;
-  const result = await productCollection.insertOne(data);
-  res.send(result);
+  try {
+    const data = req.body;
+    const stockQuantity = Number(data.stockQuantity);
+
+    if (!Number.isFinite(stockQuantity) || stockQuantity < 0) {
+      return res.status(400).send({
+        success: false,
+        message: "Invalid stock quantity",
+      });
+    }
+
+    const productData = {
+      ...data,
+      stockQuantity,
+      soldQuantity: Number(data.soldQuantity) || 0,
+
+      stockStatus:
+        stockQuantity <= 0
+          ? "Out of Stock"
+          : stockQuantity <= 10
+            ? "Low Stock"
+            : "Available Stock",
+    };
+
+    const result = await productCollection.insertOne(productData);
+
+    res.send({
+      success: true,
+      result,
+    });
+  } catch (error) {
+    res.status(500).send({
+      success: false,
+      message: "Failed to add product",
+    });
+  }
 });
 
 // get product
@@ -68,20 +103,58 @@ app.get("/details-product/:id", async (req, res) => {
   res.send(result)
 })
 // update data for manager's my store
+// Update data for manager's my store
 app.patch("/update-product/:id", async (req, res) => {
   const { id } = req.params;
   const data = req.body;
 
+  if (!ObjectId.isValid(id)) {
+    return res.status(400).send({
+      success: false,
+      message: "Invalid Product ID",
+    });
+  }
+
   delete data._id;
 
-  const query = { _id: new ObjectId(id) };
+  const updateData = { ...data };
+
+  if (data.stockQuantity !== undefined) {
+    const stockQuantity = Number(data.stockQuantity);
+
+    if (!Number.isFinite(stockQuantity) || stockQuantity < 0) {
+      return res.status(400).send({
+        success: false,
+        message: "Invalid Stock Quantity",
+      });
+    }
+
+    updateData.stockQuantity = stockQuantity;
+
+    updateData.stockStatus =
+      stockQuantity <= 0
+        ? "Out of Stock"
+        : stockQuantity <= 10
+          ? "Low Stock"
+          : "Available Stock";
+  }
 
   const result = await productCollection.updateOne(
-    query,
-    { $set: data }
+    { _id: new ObjectId(id) },
+    { $set: updateData }
   );
 
-  res.send(result);
+  if (result.matchedCount === 0) {
+    return res.status(404).send({
+      success: false,
+      message: "Product not found",
+    });
+  }
+
+  res.send({
+    success: true,
+    result,
+  });
 });
 // delete data for manager's my store
 app.delete("/delete-product/:id",async(req,res)=>{
@@ -126,28 +199,47 @@ app.patch("/update-order/:id", async (req, res) => {
 app.post("/add-cart", async (req, res) => {
   const { productId, quantity, userEmail } = req.body;
 
-  // find product
-  const query = { _id: new ObjectId(productId) };
-  const product = await productCollection.findOne(query);
-
-  // product not found
-  if (!product) {
-    return res.send({ message: "Product not found" });
+  if (!ObjectId.isValid(productId) || !userEmail || !Number.isInteger(quantity) || quantity < 1) {
+    return res.status(400).send({
+      success: false,
+      message: "Invalid cart information",
+    });
   }
 
-  // find existing cart
-  const existingCart = await cartCollection.findOne({
-    productId: productId,
-    userEmail: userEmail,
+  const product = await productCollection.findOne({
+    _id: new ObjectId(productId),
   });
 
-  const price = Number(
-    product.discountedPrice || product.regularPrice
-  );
+  if (!product) {
+    return res.status(404).send({
+      success: false,
+      message: "Product not found",
+    });
+  }
 
-  // if product already exists
+  if (product.stockQuantity < quantity) {
+    return res.status(400).send({
+      success: false,
+      message: "Not enough stock available",
+    });
+  }
+
+  const existingCart = await cartCollection.findOne({
+    productId,
+    userEmail,
+  });
+
+  const price = Number(product.discountedPrice || product.regularPrice);
+
   if (existingCart) {
     const newQuantity = existingCart.quantity + quantity;
+
+    if (newQuantity > product.stockQuantity) {
+      return res.status(400).send({
+        success: false,
+        message: `Only ${product.stockQuantity} items available`,
+      });
+    }
 
     const result = await cartCollection.updateOne(
       { _id: existingCart._id },
@@ -162,7 +254,6 @@ app.post("/add-cart", async (req, res) => {
     return res.send(result);
   }
 
-  // if product does not exist
   const cartData = {
     userEmail,
     productId,
@@ -170,7 +261,7 @@ app.post("/add-cart", async (req, res) => {
     image: product.image,
     category: product.category,
     storeName: product.storeName,
-    managerEmail:product.managerEmail,
+    managerEmail: product.managerEmail,
     price,
     quantity,
     totalPrice: price * quantity,
@@ -194,13 +285,39 @@ app.patch("/update-cart/:id", async (req, res) => {
   const { id } = req.params;
   const { quantity } = req.body;
 
+  if (!ObjectId.isValid(id) || !Number.isInteger(quantity) || quantity < 1) {
+    return res.status(400).send({
+      success: false,
+      message: "Invalid quantity",
+    });
+  }
+
   const cart = await cartCollection.findOne({
     _id: new ObjectId(id),
   });
 
   if (!cart) {
     return res.status(404).send({
+      success: false,
       message: "Cart product not found",
+    });
+  }
+
+  const product = await productCollection.findOne({
+    _id: new ObjectId(cart.productId),
+  });
+
+  if (!product) {
+    return res.status(404).send({
+      success: false,
+      message: "Product not found",
+    });
+  }
+
+  if (quantity > product.stockQuantity) {
+    return res.status(400).send({
+      success: false,
+      message: `Only ${product.stockQuantity} items available`,
     });
   }
 
@@ -208,7 +325,7 @@ app.patch("/update-cart/:id", async (req, res) => {
     { _id: new ObjectId(id) },
     {
       $set: {
-        quantity: quantity,
+        quantity,
         totalPrice: cart.price * quantity,
       },
     }
@@ -418,82 +535,181 @@ app.post("/payment/success", async (req, res) => {
     return res.status(400).send("Payment information missing");
   }
 
-  const isLive =
-    process.env.SSLCOMMERZ_STORE_IS_LIVE === "true";
+  try {
+    // SSLCommerz payment validation
+    const isLive =
+      process.env.SSLCOMMERZ_STORE_IS_LIVE === "true";
 
-  const sslcz = new SSLCommerzPayment(
-    process.env.SSLCOMMERZ_STORE_ID,
-    process.env.SSLCOMMERZ_STORE_PASSWORD,
-    isLive
-  );
+    const sslcz = new SSLCommerzPayment(
+      process.env.SSLCOMMERZ_STORE_ID,
+      process.env.SSLCOMMERZ_STORE_PASSWORD,
+      isLive
+    );
 
-  // Validate payment
-  const validation = await sslcz.validate({
-    val_id,
-  });
+    const validation = await sslcz.validate({ val_id });
 
-  console.log("Payment Validation:", validation);
-
-  if (
-    validation.status !== "VALID" &&
-    validation.status !== "VALIDATED"
-  ) {
-    return res.status(400).send("Payment validation failed");
-  }
-
-  // Check transaction ID
-  if (String(validation.tran_id) !== String(tran_id)) {
-    return res.status(400).send("Transaction ID mismatch");
-  }
-
-  // Find orders
-  const orders = await orderCollection
-    .find({ paymentGroupId: tran_id })
-    .toArray();
-
-  if (orders.length === 0) {
-    return res.status(404).send("Order not found");
-  }
-
-  // Calculate total amount
-  const totalAmount = orders.reduce(
-    (total, order) => total + Number(order.totalAmount),
-    0
-  );
-
-  // Check amount and currency
-  if (
-    Number(validation.amount).toFixed(2) !==
-      Number(totalAmount).toFixed(2) ||
-    validation.currency !== "BDT"
-  ) {
-    return res.status(400).send("Payment amount mismatch");
-  }
-
-  // Update order payment status
-  await orderCollection.updateMany(
-    {
-      paymentGroupId: tran_id,
-      paymentStatus: { $ne: "Paid" },
-    },
-    {
-      $set: {
-        transactionId: tran_id,
-        paymentStatus: "Paid",
-        paymentResult: "Success",
-        paymentTime: new Date(),
-      },
+    if (
+      validation.status !== "VALID" &&
+      validation.status !== "VALIDATED"
+    ) {
+      return res.status(400).send("Payment validation failed");
     }
-  );
 
-  // Clear customer's cart
-await cartCollection.deleteMany({
-  userEmail: orders[0].customerEmail,
+    // Check transaction ID
+    if (String(validation.tran_id) !== String(tran_id)) {
+      return res.status(400).send("Transaction ID mismatch");
+    }
+
+    // Find orders
+    const orders = await orderCollection
+      .find({ paymentGroupId: tran_id })
+      .toArray();
+
+    if (orders.length === 0) {
+      return res.status(404).send("Order not found");
+    }
+
+    // Calculate total order amount
+    const totalAmount = orders.reduce(
+      (total, order) => total + Number(order.totalAmount),
+      0
+    );
+
+    // Check payment amount and currency
+    if (
+      Number(validation.amount).toFixed(2) !==
+        Number(totalAmount).toFixed(2) ||
+      validation.currency !== "BDT"
+    ) {
+      return res.status(400).send("Payment amount mismatch");
+    }
+
+    const session = client.startSession();
+
+    try {
+      await session.withTransaction(async () => {
+        // Get current orders
+        const currentOrders = await orderCollection
+          .find({ paymentGroupId: tran_id }, { session })
+          .toArray();
+
+        if (currentOrders.length === 0) {
+          throw new Error("Order not found");
+        }
+
+        // Prevent duplicate stock deduction
+        if (
+          currentOrders.every(
+            (order) => order.paymentStatus === "Paid"
+          )
+        ) {
+          return;
+        }
+
+        if (
+          currentOrders.some(
+            (order) => order.paymentStatus === "Paid"
+          )
+        ) {
+          throw new Error("Inconsistent payment status");
+        }
+
+        // Decrease stock and update stock status
+        for (const order of currentOrders) {
+          for (const item of order.items) {
+            const productId = new ObjectId(item.productId);
+            const quantity = Number(item.quantity);
+
+            // Decrease stock and increase sold quantity
+            const result = await productCollection.updateOne(
+              {
+                _id: productId,
+                stockQuantity: { $gte: quantity },
+              },
+              {
+                $inc: {
+                  stockQuantity: -quantity,
+                  soldQuantity: quantity,
+                },
+              },
+              { session }
+            );
+
+            if (result.modifiedCount !== 1) {
+              throw new Error(
+                `Insufficient stock for ${item.productName}`
+              );
+            }
+
+            // Get updated product
+            const updatedProduct = await productCollection.findOne(
+              { _id: productId },
+              { session }
+            );
+
+            if (!updatedProduct) {
+              throw new Error(
+                `Product not found: ${item.productName}`
+              );
+            }
+// Update stock status
+await productCollection.updateOne(
+  { _id: productId },
+  {
+    $set: {
+      stockStatus:
+        updatedProduct.stockQuantity <= 0
+          ? "Out of Stock"
+          : updatedProduct.stockQuantity <= 10
+            ? "Low Stock"
+            : "Available Stock",
+    },
+  },
+  { session }
+);
+         
+          }
+        }
+
+        // Update all orders as Paid
+        await orderCollection.updateMany(
+          { paymentGroupId: tran_id },
+          {
+            $set: {
+              transactionId: tran_id,
+              paymentStatus: "Paid",
+              paymentResult: "Success",
+              paymentTime: new Date(),
+            },
+          },
+          { session }
+        );
+      });
+
+      // Delete customer's cart after successful transaction
+      await cartCollection.deleteMany({
+        userEmail: orders[0].customerEmail,
+      });
+
+      // Redirect to frontend success page
+      return res.redirect(
+        `${process.env.FRONTEND_URL}/payment/success`
+      );
+
+    } finally {
+      await session.endSession();
+    }
+
+  } catch (error) {
+    console.log("Payment success error:", error.message);
+
+    return res.status(400).send({
+      success: false,
+      message: error.message,
+    });
+  }
 });
 
-// Redirect to frontend success page
-res.redirect(`${process.env.FRONTEND_URL}/payment/success`);
-});
   // PAYMENT FAIL
 app.post("/payment/fail", async (req, res) => {
   const { tran_id } = req.body || {};
