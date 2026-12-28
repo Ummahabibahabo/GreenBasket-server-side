@@ -91,9 +91,36 @@ app.delete("/delete-product/:id",async(req,res)=>{
   const result = await productCollection.deleteOne(query);
   res.send(result)
 })
-// customer
-// cart post
+// manage orders by email
+app.get("/manage-orders/:email", async (req, res) => { 
+  const { email } = req.params;
+  const result = await orderCollection.find({ managerEmail: email }).toArray();
+  res.send(result)
+})
+// manage order Status update
+app.patch("/update-order/:id", async (req, res) => {
+  const { id } = req.params;
+  const { orderStatus } = req.body;
 
+  const query = { _id: new ObjectId(id) };
+
+  const result = await orderCollection.updateOne(query, {
+    $set: { orderStatus },
+  });
+
+  if (result.matchedCount === 0) {
+    return res.status(404).send({
+      success: false,
+      message: "Order Not Found",
+    });
+  }
+
+  res.send({
+    success: true,
+    message: "Order Status Updated Successfully",
+    result,
+  });
+});
  // customer
 // cart post
 app.post("/add-cart", async (req, res) => {
@@ -143,6 +170,7 @@ app.post("/add-cart", async (req, res) => {
     image: product.image,
     category: product.category,
     storeName: product.storeName,
+    managerEmail:product.managerEmail,
     price,
     quantity,
     totalPrice: price * quantity,
@@ -215,6 +243,7 @@ app.post("/init-payment", async (req, res) => {
     deliveryAddress,
     orderDate,
     customerEmail,
+  
   } = req.body || {};
 
   if (
@@ -254,56 +283,72 @@ app.post("/init-payment", async (req, res) => {
     });
   }
 
-  // Group cart by store
-  const groupedCart = cart.reduce((groups, item) => {
-    if (!groups[item.storeName]) {
-      groups[item.storeName] = [];
-    }
+  // Group cart by managerEmail and storeName
+const groupedCart = {};
 
-    groups[item.storeName].push(item);
-    return groups;
-  }, {});
+cart.forEach((item) => {
+  if (!item.managerEmail) {
+    return res.status(400).send({
+      success: false,
+      message: "Manager email not found",
+    });
+  }
 
-  const paymentGroupId = `PAY_${Date.now()}`;
-  const tran_id = paymentGroupId;
+  const key = `${item.managerEmail}_${item.storeName}`;
 
-  // Create pending orders
-  const orders = Object.entries(groupedCart).map(
-    ([storeName, items]) => {
-      const storeTotal = items.reduce((total, item) => {
-        return total + Number(item.price) * Number(item.quantity);
-      }, 0);
+  if (!groupedCart[key]) {
+    groupedCart[key] = [];
+  }
 
-      return {
-        orderNumber: `ORD_${Date.now()}_${Math.random()
-          .toString(36)
-          .slice(2, 8)}`,
-        paymentGroupId,
-        customerEmail,
-        customerName,
-        contactNumber,
-        deliveryAddress,
-        storeName,
-        orderDate,
-        items: items.map((item) => ({
-          productId: item.productId,
-          productName: item.productName,
-          image: item.image,
-          price: Number(item.price),
-          quantity: Number(item.quantity),
-          totalPrice: Number(item.price) * Number(item.quantity),
-        })),
-        totalAmount: storeTotal,
-       transactionId: paymentGroupId,
-paymentStatus: "Unpaid",
-paymentTime: null,
-orderStatus: "Pending",
-createdAt: new Date(),
-      };
-    }
-  );
+  groupedCart[key].push(item);
+});
 
-  await orderCollection.insertMany(orders);
+// Payment group ID
+const paymentGroupId = `PAY_${Date.now()}`;
+const tran_id = paymentGroupId;
+
+// Create pending orders
+const orders = Object.values(groupedCart).map((items) => {
+  const storeTotal = items.reduce((total, item) => {
+    return total + Number(item.price) * Number(item.quantity);
+  }, 0);
+
+  return {
+    orderNumber: `ORD_${Date.now()}_${Math.random()
+      .toString(36)
+      .slice(2, 8)}`,
+
+    paymentGroupId,
+
+    customerEmail,
+    customerName,
+    contactNumber,
+    deliveryAddress,
+
+    storeName: items[0].storeName,
+    managerEmail: items[0].managerEmail,
+
+    orderDate,
+
+    items: items.map((item) => ({
+      productId: item.productId,
+      productName: item.productName,
+      image: item.image,
+      price: Number(item.price),
+      quantity: Number(item.quantity),
+      totalPrice: Number(item.price) * Number(item.quantity),
+    })),
+
+    totalAmount: storeTotal,
+    transactionId: paymentGroupId,
+    paymentStatus: "Unpaid",
+    paymentTime: null,
+    orderStatus: "Pending",
+    createdAt: new Date(),
+  };
+});
+
+await orderCollection.insertMany(orders);
 
   // SSLCommerz initialization
   const data = {
@@ -497,6 +542,26 @@ app.post("/payment/cancel", async (req, res) => {
 
  res.redirect(`${process.env.FRONTEND_URL}/payment/cancel`);
 });
+// get all orders
+app.get("/all-orders", async (req, res) => {
+  const result = await orderCollection.find().toArray();
+  res.send(result);
+})
+// get my -order
+app.get("/my-orders/:email", async (req, res) => {
+  const { email } = req.params;
+  const result = await orderCollection.find({customerEmail:email}).toArray();
+  res.send(result);
+})
+// delete-my-order
+app.delete("/my-order/:id", async (req, res) => {
+  const { id } = req.params;
+  const query = { _id: new ObjectId(id) };
+  const result = await orderCollection.deleteOne(query);
+  res.send(result)
+}
+
+)
 // Local server
 app.listen(port, () => {
   console.log(`Example app listening on port ${port}`);
