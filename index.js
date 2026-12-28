@@ -39,9 +39,42 @@ const orderCollection=database.collection("orders")
 app.get('/', (req, res) => {
   res.send('Hello World!');
 });
-// manager
+// all users
+app.get("/all-users", async (req, res) => { 
+  const result = await usersCollection.find().toArray();
+  res.send(result)
+})
+// managaer-active-statusUpdate
+// Activate / Deactivate Manager
+app.patch("/manager-status/:id", async (req, res) => {
+  const { id } = req.params;
+  const { isActive } = req.body;
 
-// Add Product
+  const result = await usersCollection.updateOne(
+    {
+      _id: new ObjectId(id),
+      role: "manager",
+    },
+    {
+      $set: {
+        isActive: isActive,
+      },
+    }
+  );
+
+  if (result.matchedCount === 0) {
+    return res.send({
+      success: false,
+      message: "Manager not found",
+    });
+  }
+
+  res.send({
+    success: true,
+    message: "Manager status updated successfully",
+  });
+});
+// manager
 // Add Product
 app.post("/add-product", async (req, res) => {
   try {
@@ -168,6 +201,11 @@ app.delete("/delete-product/:id",async(req,res)=>{
 app.get("/manage-orders/:email", async (req, res) => { 
   const { email } = req.params;
   const result = await orderCollection.find({ managerEmail: email }).toArray();
+  res.send(result)
+})
+// total-orders
+app.get("/all-orders", async (req, res) => { 
+  const result = await orderCollection.find().toArray();
   res.send(result)
 })
 // manage order Status update
