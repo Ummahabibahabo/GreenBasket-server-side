@@ -4,6 +4,7 @@ import cors from "cors";
 import "dotenv/config";
 import { MongoClient, ObjectId } from 'mongodb';
 import SSLCommerzPayment from "sslcommerz-lts";
+import { GoogleGenAI } from "@google/genai";
 const app = express();
 const port = process.env.PORT || 5000;
 
@@ -34,7 +35,16 @@ const database = connectedClient.db("greenBasketDb");
 const usersCollection = database.collection("user");
 const productCollection = database.collection("products");
 const cartCollection = database.collection("carts")
-const orderCollection=database.collection("orders")
+const orderCollection = database.collection("orders")
+// Gemini API Key Validation
+if (!process.env.GEMINI_API_KEY) {
+  throw new Error("GEMINI_API_KEY is missing!");
+}
+
+// Gemini AI Configuration
+const ai = new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY,
+});
 // home route
 app.get('/', (req, res) => {
   res.send('Hello World!');
@@ -44,7 +54,7 @@ app.get("/all-users", async (req, res) => {
   const result = await usersCollection.find().toArray();
   res.send(result)
 })
-// managaer-active-statusUpdate
+
 // Activate / Deactivate Manager
 app.patch("/manager-status/:id", async (req, res) => {
   const { id } = req.params;
@@ -816,6 +826,97 @@ app.delete("/my-order/:id", async (req, res) => {
 }
 
 )
+// AI Grocery Assistant API
+app.post("/ai-assistant", async (req, res) => {
+  const { message } = req.body;
+
+  // Validate message
+  if (!message || typeof message !== "string" || !message.trim()) {
+    return res.status(400).send({
+      success: false,
+      message: "Please enter a message!",
+    });
+  }
+
+  // Get available products from MongoDB
+  const products = await productCollection
+    .find({ stockQuantity: { $gt: 0 } })
+    .limit(50)
+    .toArray();
+
+  // Prepare product information
+  const productList = products.map((product) => ({
+    id: product._id.toString(),
+    name: product.productName,
+    category: product.category,
+    price: product.discountedPrice || product.regularPrice,
+    stock: product.stockQuantity,
+    store: product.storeName,
+  }));
+
+  // Send message to Gemini AI
+const response = await ai.models.generateContent({
+  model: "gemini-3.5-flash-lite",
+  contents: `
+    You are GreenBasket's AI Grocery Shopping Assistant.
+
+    YOUR RESPONSIBILITIES:
+
+    1. Answer grocery-related questions.
+    2. Recommend grocery products based on customer budgets.
+    3. Suggest alternative products when an item is unavailable.
+    4. Create weekly grocery shopping lists.
+    5. Suggest grocery items for different meals and recipes.
+    6. Explain product units, measurements and quantities.
+    7. Provide general grocery shopping tips.
+    8. Recommend relevant products from the available catalogue.
+
+    PRODUCT RULES:
+
+    - Recommend products only from the provided catalogue.
+    - Never invent product names, prices, stock or store names.
+    - Only recommend products that are in stock.
+    - Respect the customer's budget.
+    - If a requested product is unavailable, suggest available alternatives.
+    - Clearly mention product prices and quantities when recommending products.
+        BUDGET AND CALCULATION RULES:
+
+    - Always calculate the total price accurately.
+    - Never make mathematical mistakes.
+    - Show the correct total cost.
+    - Ensure the total cost does not exceed the customer's budget.
+    - Suggest a balanced combination of vegetables, snacks,
+      and grocery products.
+    - Never invent product units or quantities.
+    - If product unit information is missing, do not invent it.
+    - Never recommend products more than their available stock.
+    - Avoid recommending the same product multiple times.
+
+    LANGUAGE RULES:
+
+    - Reply in the same language as the customer.
+    - Support both Bangla and English.
+    - Keep answers friendly, clear and easy to understand.
+
+    TOPIC RESTRICTION:
+
+    If the customer asks something unrelated to grocery shopping,
+    politely explain that you are GreenBasket's Grocery Assistant
+    and can help with grocery-related questions.
+
+    AVAILABLE PRODUCT CATALOGUE:
+    ${JSON.stringify(productList)}
+
+    CUSTOMER QUESTION:
+    ${message}
+  `,
+});
+  res.send({
+    success: true,
+    reply: response.text,
+  });
+});
+
 // Local server
 app.listen(port, () => {
   console.log(`Example app listening on port ${port}`);
