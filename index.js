@@ -599,10 +599,10 @@ await orderCollection.insertMany(orders);
     currency: "BDT",
     tran_id,
 
-    success_url: "http://localhost:5000/payment/success",
-    fail_url: "http://localhost:5000/payment/fail",
-    cancel_url: "http://localhost:5000/payment/cancel",
-    ipn_url: "http://localhost:5000/payment/ipn",
+   success_url: `${process.env.BACKEND_URL}/payment/success`,
+fail_url: `${process.env.BACKEND_URL}/payment/fail`,
+cancel_url: `${process.env.BACKEND_URL}/payment/cancel`,
+ipn_url: `${process.env.BACKEND_URL}/payment/ipn`,
 
     shipping_method: "Courier",
     product_name: "GreenBasket Products",
