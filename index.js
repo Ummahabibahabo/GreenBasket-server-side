@@ -654,7 +654,7 @@ await orderCollection.insertMany(orders);
 });
 // payment-success
 
-app.post("/payment/success", verifyToken,verifyCustomer,async (req, res) => {
+app.post("/payment/success",async (req, res) => {
   const { tran_id, val_id } = req.body || {};
 
   if (!tran_id || !val_id) {
@@ -837,7 +837,7 @@ await productCollection.updateOne(
 });
 
   // PAYMENT FAIL
-app.post("/payment/fail",verifyToken,verifyCustomer, async (req, res) => {
+app.post("/payment/fail", async (req, res) => {
   const { tran_id } = req.body || {};
 
   if (!tran_id) {
@@ -861,7 +861,7 @@ app.post("/payment/fail",verifyToken,verifyCustomer, async (req, res) => {
 res.redirect(`${process.env.FRONTEND_URL}/payment/fail`);
 });
   // PAYMENT CANCEL
-app.post("/payment/cancel",verifyToken,verifyCustomer, async (req, res) => {
+app.post("/payment/cancel", async (req, res) => {
   const { tran_id } = req.body || {};
 
   if (!tran_id) {
