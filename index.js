@@ -212,7 +212,7 @@ app.get("/product/:email",verifyToken,verifyManager, async (req, res) => {
 
 })
 // product -details
-app.get("/details-product/:id",verifyToken,verifyManager, async (req, res) => { 
+app.get("/details-product/:id",verifyToken, async (req, res) => { 
   const { id } = req.params;
   const query = { _id: new ObjectId(id) };
   const result = await productCollection.findOne(query);
@@ -273,7 +273,7 @@ app.patch("/update-product/:id",verifyToken,verifyManager, async (req, res) => {
   });
 });
 // delete data for manager's my store
-app.delete("/delete-product/:id",verifyToken,verifyManager,async(req,res)=>{
+app.delete("/delete-product/:id",verifyToken,async(req,res)=>{
   const { id } = req.params;
  
   const query = { _id: new ObjectId(id) };
