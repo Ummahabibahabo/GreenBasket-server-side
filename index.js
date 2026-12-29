@@ -198,19 +198,12 @@ app.post("/add-product",verifyToken,verifyManager, async (req, res) => {
   }
 });
 
-// get product
+// get product in shop page
 app.get("/products", async (req, res) => {
   const result = await productCollection.find().toArray();
   res.send(result);
 });
-// email by manager
 
-app.get("/product/:email",verifyToken,verifyManager, async (req, res) => { 
-  const { email } = req.params;
-  const result = await productCollection.find({ managerEmail: email }).toArray();
-  res.send(result)
-
-})
 // product -details
 app.get("/details-product/:id",verifyToken, async (req, res) => { 
   const { id } = req.params;
@@ -286,11 +279,18 @@ app.get("/manage-orders/:email",verifyToken,verifyManager, async (req, res) => {
   const result = await orderCollection.find({ managerEmail: email }).toArray();
   res.send(result)
 })
-// total-orders
-app.get("/all-orders",verifyToken,verifyManager, async (req, res) => { 
-  const result = await orderCollection.find().toArray();
-  res.send(result)
-})
+
+
+// Get manager's own store
+app.get("/my-store/:email",verifyToken,verifyManager, async (req, res) => {
+  const { email } = req.params;
+
+  const result = await productCollection
+    .find({ managerEmail: email })
+    .toArray();
+
+  res.send(result);
+});
 // manage order Status update
 app.patch("/update-order/:id",verifyToken,verifyManager, async (req, res) => {
   const { id } = req.params;
@@ -885,7 +885,7 @@ app.post("/payment/cancel", async (req, res) => {
  res.redirect(`${process.env.FRONTEND_URL}/payment/cancel`);
 });
 // get all orders
-app.get("/all-orders",verifyToken,verifyCustomer, async (req, res) => {
+app.get("/all-orders",verifyToken,verifyAdmin, async (req, res) => {
   const result = await orderCollection.find().toArray();
   res.send(result);
 })
