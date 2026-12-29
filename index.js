@@ -33,6 +33,7 @@ const connectedClient = await connectToMongoDB();
 
 const database = connectedClient.db("greenBasketDb");
 const usersCollection = database.collection("user");
+const sessionCollection = database.collection("session");
 const productCollection = database.collection("products");
 const cartCollection = database.collection("carts")
 const orderCollection = database.collection("orders")
@@ -49,6 +50,78 @@ const ai = new GoogleGenAI({
 app.get('/', (req, res) => {
   res.send('Hello World!');
 });
+// verifyToken
+const verifyToken =async (req, res, next) => { 
+  const authHeader = req.headers.authorization;
+ 
+  if (!authHeader) { 
+    res.status(401).send({ message: "Unauthorized" })
+    return;
+  }
+  const token = authHeader.split(" ")[1];
+ 
+  if (!token) { 
+    res.status(401).send({
+     message:"Unauthorized"
+    })
+    return;
+  }
+  const query = { token };
+  const session = await sessionCollection.findOne(query);
+    
+  if (!session) { 
+    res.status(401).send({
+     message:"Unauthorized"
+    })
+    return;
+  }
+  const userId = session.userId;
+  
+  const userQuery = { _id: new ObjectId(userId) };
+  const user = await usersCollection.findOne(userQuery);
+
+  if (!user) { 
+    res.status(401).send({
+     message:"Unauthorized"
+    })
+    return;
+  }
+  req.user=user;
+  next()
+}
+// verifyAdmin
+const verifyAdmin = (req, res, next) => {
+  if (req.user?.role !== "admin") {
+    return res.status(403).send({
+      success: false,
+      message: "Admin access required",
+    });
+  }
+
+  next();
+};
+// verifyManager
+const verifyManager = (req, res, next) => {
+  if (req.user?.role !== "manager") {
+    return res.status(403).send({
+      success: false,
+      message: "Manager access required",
+    });
+  }
+
+  next();
+};
+// verifyCustomer
+const verifyCustomer = (req, res, next) => {
+  if (req.user?.role !== "customer") {
+    return res.status(403).send({
+      success: false,
+      message: "Customer access required",
+    });
+  }
+
+  next();
+};
 // all users
 app.get("/all-users", async (req, res) => { 
   const result = await usersCollection.find().toArray();
@@ -56,7 +129,7 @@ app.get("/all-users", async (req, res) => {
 })
 
 // Activate / Deactivate Manager
-app.patch("/manager-status/:id", async (req, res) => {
+app.patch("/admin-status/:id",verifyToken,verifyAdmin, async (req, res) => {
   const { id } = req.params;
   const { isActive } = req.body;
 
@@ -86,7 +159,7 @@ app.patch("/manager-status/:id", async (req, res) => {
 });
 // manager
 // Add Product
-app.post("/add-product", async (req, res) => {
+app.post("/add-product",verifyToken,verifyManager, async (req, res) => {
   try {
     const data = req.body;
     const stockQuantity = Number(data.stockQuantity);
@@ -132,22 +205,22 @@ app.get("/products", async (req, res) => {
 });
 // email by manager
 
-app.get("/product/:email", async (req, res) => { 
+app.get("/product/:email",verifyToken,verifyManager, async (req, res) => { 
   const { email } = req.params;
   const result = await productCollection.find({ managerEmail: email }).toArray();
   res.send(result)
 
 })
 // product -details
-app.get("/details-product/:id", async (req, res) => { 
+app.get("/details-product/:id",verifyToken,verifyManager, async (req, res) => { 
   const { id } = req.params;
   const query = { _id: new ObjectId(id) };
   const result = await productCollection.findOne(query);
   res.send(result)
 })
-// update data for manager's my store
+
 // Update data for manager's my store
-app.patch("/update-product/:id", async (req, res) => {
+app.patch("/update-product/:id",verifyToken,verifyManager, async (req, res) => {
   const { id } = req.params;
   const data = req.body;
 
@@ -200,7 +273,7 @@ app.patch("/update-product/:id", async (req, res) => {
   });
 });
 // delete data for manager's my store
-app.delete("/delete-product/:id",async(req,res)=>{
+app.delete("/delete-product/:id",verifyToken,verifyManager,async(req,res)=>{
   const { id } = req.params;
  
   const query = { _id: new ObjectId(id) };
@@ -208,18 +281,18 @@ app.delete("/delete-product/:id",async(req,res)=>{
   res.send(result)
 })
 // manage orders by email
-app.get("/manage-orders/:email", async (req, res) => { 
+app.get("/manage-orders/:email",verifyToken,verifyManager, async (req, res) => { 
   const { email } = req.params;
   const result = await orderCollection.find({ managerEmail: email }).toArray();
   res.send(result)
 })
 // total-orders
-app.get("/all-orders", async (req, res) => { 
+app.get("/all-orders",verifyToken,verifyManager, async (req, res) => { 
   const result = await orderCollection.find().toArray();
   res.send(result)
 })
 // manage order Status update
-app.patch("/update-order/:id", async (req, res) => {
+app.patch("/update-order/:id",verifyToken,verifyManager, async (req, res) => {
   const { id } = req.params;
   const { orderStatus } = req.body;
 
@@ -244,7 +317,7 @@ app.patch("/update-order/:id", async (req, res) => {
 });
  // customer
 // cart post
-app.post("/add-cart", async (req, res) => {
+app.post("/add-cart",verifyToken,verifyCustomer, async (req, res) => {
   const { productId, quantity, userEmail } = req.body;
 
   if (!ObjectId.isValid(productId) || !userEmail || !Number.isInteger(quantity) || quantity < 1) {
@@ -322,14 +395,14 @@ app.post("/add-cart", async (req, res) => {
 });
 
 // get-cart-count
-app.get("/cart-count/:email", async (req, res) => { 
+app.get("/cart-count/:email",verifyToken,verifyCustomer, async (req, res) => { 
   const { email } = req.params;
   const result = await cartCollection.find({ userEmail: email }).toArray();
   const totalQuantity = result.reduce((total, cart) => total + cart.quantity, 0);
   res.send({totalQuantity})
 })
 // Update Cart Quantity
-app.patch("/update-cart/:id", async (req, res) => {
+app.patch("/update-cart/:id",verifyToken,verifyCustomer, async (req, res) => {
   const { id } = req.params;
   const { quantity } = req.body;
 
@@ -382,7 +455,7 @@ app.patch("/update-cart/:id", async (req, res) => {
   res.send(result);
 });
 // Delete cart
-app.delete("/delete-cart/:id", async (req, res) => {
+app.delete("/delete-cart/:id",verifyToken,verifyCustomer, async (req, res) => {
   const { id } = req.params;
 
   
@@ -395,13 +468,18 @@ app.delete("/delete-cart/:id", async (req, res) => {
   res.send(result);
 });
 // get-my cart
-app.get("/my-cart", async (req, res) => { 
-  const result = await cartCollection.find().toArray();
-  res.send(result)
-})
+app.get("/my-cart", verifyToken,verifyCustomer, async (req, res) => {
+  const userEmail = req.user.email;
+
+  const result = await cartCollection.find({
+    userEmail: userEmail,
+  }).toArray();
+
+  res.send(result);
+});
 //sslcommerz init
 
-app.post("/init-payment", async (req, res) => {
+app.post("/init-payment",verifyToken,verifyCustomer, async (req, res) => {
   const {
     customerName,
     contactNumber,
@@ -576,7 +654,7 @@ await orderCollection.insertMany(orders);
 });
 // payment-success
 
-app.post("/payment/success", async (req, res) => {
+app.post("/payment/success", verifyToken,verifyCustomer,async (req, res) => {
   const { tran_id, val_id } = req.body || {};
 
   if (!tran_id || !val_id) {
@@ -759,7 +837,7 @@ await productCollection.updateOne(
 });
 
   // PAYMENT FAIL
-app.post("/payment/fail", async (req, res) => {
+app.post("/payment/fail",verifyToken,verifyCustomer, async (req, res) => {
   const { tran_id } = req.body || {};
 
   if (!tran_id) {
@@ -783,7 +861,7 @@ app.post("/payment/fail", async (req, res) => {
 res.redirect(`${process.env.FRONTEND_URL}/payment/fail`);
 });
   // PAYMENT CANCEL
-app.post("/payment/cancel", async (req, res) => {
+app.post("/payment/cancel",verifyToken,verifyCustomer, async (req, res) => {
   const { tran_id } = req.body || {};
 
   if (!tran_id) {
@@ -807,7 +885,7 @@ app.post("/payment/cancel", async (req, res) => {
  res.redirect(`${process.env.FRONTEND_URL}/payment/cancel`);
 });
 // get all orders
-app.get("/all-orders", async (req, res) => {
+app.get("/all-orders",verifyToken,verifyCustomer, async (req, res) => {
   const result = await orderCollection.find().toArray();
   res.send(result);
 })
