@@ -51,44 +51,55 @@ app.get('/', (req, res) => {
   res.send('Hello World!');
 });
 // verifyToken
-const verifyToken =async (req, res, next) => { 
-  const authHeader = req.headers.authorization;
- 
-  if (!authHeader) { 
-    res.status(401).send({ message: "Unauthorized" })
-    return;
-  }
-  const token = authHeader.split(" ")[1];
- 
-  if (!token) { 
-    res.status(401).send({
-     message:"Unauthorized"
-    })
-    return;
-  }
-  const query = { token };
-  const session = await sessionCollection.findOne(query);
-    
-  if (!session) { 
-    res.status(401).send({
-     message:"Unauthorized"
-    })
-    return;
-  }
-  const userId = session.userId;
-  
-  const userQuery = { _id: new ObjectId(userId) };
-  const user = await usersCollection.findOne(userQuery);
+const verifyToken = async (req, res, next) => {
+  try {
+    const authHeader = req.headers.authorization;
 
-  if (!user) { 
-    res.status(401).send({
-     message:"Unauthorized"
-    })
-    return;
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+      return res.status(401).send({
+        message: "Authorization token missing",
+      });
+    }
+
+    const token = authHeader.split(" ")[1];
+
+    if (!token) {
+      return res.status(401).send({
+        message: "Token missing",
+      });
+    }
+
+    const session = await sessionCollection.findOne({ token });
+
+    if (!session) {
+      console.log("Session not found in database");
+
+      return res.status(401).send({
+        message: "Invalid or expired session",
+      });
+    }
+
+    const user = await usersCollection.findOne({
+      _id: new ObjectId(session.userId),
+    });
+
+    if (!user) {
+      return res.status(401).send({
+        message: "User not found",
+      });
+    }
+
+    req.user = user;
+
+    next();
+  } catch (error) {
+    console.error("Verify Token Error:", error);
+
+    return res.status(500).send({
+      message: "Authentication failed",
+    });
   }
-  req.user=user;
-  next()
-}
+};
 // verifyAdmin
 const verifyAdmin = (req, res, next) => {
   if (req.user?.role !== "admin") {
@@ -282,15 +293,37 @@ app.get("/manage-orders/:email",verifyToken,verifyManager, async (req, res) => {
 
 
 // Get manager's own store
-app.get("/my-store/:email",verifyToken,verifyManager, async (req, res) => {
-  const { email } = req.params;
+app.get(
+  "/my-store/:email",
+  verifyToken,
+  verifyManager,
+  async (req, res) => {
+    try {
+      const { email } = req.params;
 
-  const result = await productCollection
-    .find({ managerEmail: email })
-    .toArray();
+      // Verify ownership
+      if (req.user.email !== email) {
+        return res.status(403).send({
+          success: false,
+          message: "You cannot access another manager's store",
+        });
+      }
 
-  res.send(result);
-});
+      const result = await productCollection
+        .find({ managerEmail: req.user.email })
+        .toArray();
+
+      res.status(200).send(result);
+    } catch (error) {
+      console.error("My Store Error:", error);
+
+      res.status(500).send({
+        success: false,
+        message: "Failed to fetch store products",
+      });
+    }
+  }
+);
 // manage order Status update
 app.patch("/update-order/:id",verifyToken,verifyManager, async (req, res) => {
   const { id } = req.params;
